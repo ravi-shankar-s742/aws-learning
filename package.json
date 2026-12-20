@@ -29,6 +29,9 @@
     "winston": "^3.17.0",
     "winston-daily-rotate-file": "^5.0.0"
   },
+  "engines": {
+    "node": ">=26 <27"
+  },
   "devDependencies": {
     "concurrently": "^9.1.2",
     "nodemon": "^3.1.7",
