@@ -1,0 +1,60 @@
+name: CI and deploy (non-Docker EC2)
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: test-and-build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      # Configure these GitHub repository secrets before enabling this job:
+      # EC2_HOST, EC2_USER, EC2_SSH_KEY, DEPLOY_PATH
+      - name: Configure SSH
+        env:
+          SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$EC2_HOST" >> ~/.ssh/known_hosts
+      - name: Copy application and restart
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          tar --exclude=node_modules --exclude=.git -czf app.tar.gz .
+          scp -i ~/.ssh/deploy_key app.tar.gz "$EC2_USER@$EC2_HOST:/tmp/app.tar.gz"
+          ssh -i ~/.ssh/deploy_key "$EC2_USER@$EC2_HOST" "
+            mkdir -p '$DEPLOY_PATH' &&
+            tar -xzf /tmp/app.tar.gz -C '$DEPLOY_PATH' &&
+            cd '$DEPLOY_PATH' &&
+            npm ci --omit=dev &&
+            npm run db:migrate &&
+            pm2 startOrReload ecosystem.config.js --update-env
+          "
