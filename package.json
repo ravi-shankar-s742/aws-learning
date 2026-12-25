@@ -13,6 +13,7 @@
     "test": "node --test server/test/*.test.js"
   },
   "dependencies": {
+    "@lottiefiles/dotlottie-react": "^0.22.5",
     "@vitejs/plugin-react": "^4.3.4",
     "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",
